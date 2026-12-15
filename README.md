@@ -34,6 +34,28 @@ Code, results and an interactive explainer for **[Investigate the Properties of 
 
 With tanh in front of FTA, every tiling bound performs well. Without it, only the right bound does. All six figures are in [`paper/figures/`](paper/figures/), with explanations on the [explainer page](https://harsh-github007.github.io/Fuzzy-Tiling-Activation-RL/).
 
+## Compare runs with the same seed
+
+Use Python 3.10 or later. These checks read the saved curves. They need no training libraries.
+
+```sh
+python3 -I experiments/paired_audit.py
+python3 -I tests/test_paired_audit.py
+```
+
+The [audit](experiments/paired_audit.py) checks all 57 runs against the chart data.
+It rejects duplicate seeds, missing checkpoints and changes in training settings.
+It compares six combinations of environment and bound. Each comparison uses the same seed numbers for both methods.
+
+For each seed, take the mean of the last four checkpoints. Subtract the plain FTA mean from the tanh mean.
+The table shows the mean difference, the half-width of a paired 95% t interval and the range after removing each seed in turn.
+At `u = 1` on CartPole, the difference is +2.37 return units. Removing one seed gives differences from −12.43 to +22.88.
+All six intervals include zero.
+
+The exact two-sided sign-flip test uses every sign combination of the paired differences and compares absolute means.
+It assumes independent, sign-symmetric differences under the null. The smallest possible p-value is 0.0625 for five pairs and 0.25 for three.
+The comparisons are exploratory. Matching seed numbers does not guarantee identical trajectories. A small sample cannot establish equivalence.
+
 ## Re-run
 
 Every experiment in the paper is written out in [`experiments/configs.py`](experiments/configs.py). The full set is 500,000 steps per run, with 10 runs per agent (50 for the distribution study), which comes to hundreds of CPU-hours. So the results published here come from a **reduced-scale** re-run:
