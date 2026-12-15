@@ -125,5 +125,5 @@ def audit():
 if __name__ == "__main__":
     print("Environment     u       n  tanh - plain    95% half-width    flip p      leave-one-out range")
     for row in audit():
-        print("{environment:<13} {u:>6g} {seeds:>3} {effect:+12.2f} {half_width:17.2f}"
-              " {p:9.4f}     [{loo_min:+.2f}, {loo_max:+.2f}]".format(**row))
+        print("{environment:<13} {u:>6g} {seeds:>3} {effect:+12.3f} {half_width:17.2f}"
+              " {p:9.4f}     [{loo_min:+.3f}, {loo_max:+.3f}]".format(**row))

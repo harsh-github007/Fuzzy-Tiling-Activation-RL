@@ -49,7 +49,7 @@ It compares six combinations of environment and bound. Each comparison uses the 
 
 For each seed, take the mean of the last four checkpoints. Subtract the plain FTA mean from the tanh mean.
 The table shows the mean difference, the half-width of a paired 95% t interval and the range after removing each seed in turn.
-At `u = 1` on CartPole, the difference is +2.37 return units. Removing one seed gives differences from −12.43 to +22.88.
+At `u = 1` on CartPole, the difference is +2.375 return units. Removing one seed gives differences from −12.425 to +22.881.
 All six intervals include zero.
 
 The exact two-sided sign-flip test uses every sign combination of the paired differences and compares absolute means.
