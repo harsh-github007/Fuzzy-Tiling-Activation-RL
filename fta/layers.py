@@ -1,4 +1,4 @@
-"""Fuzzy tiling activation (Pan, White and White, 2021) and Range Normalization."""
+"""Fuzzy tiling activation (Pan, Banman and White, 2021) and Range Normalization."""
 import torch
 from torch import nn
 
@@ -13,7 +13,7 @@ class FTA(nn.Module):
         I_eta,+(x) = x if x <= eta else 1,
 
     so a tile is 1 when z falls inside it, falls off linearly over a distance eta outside it (the "fuzzy"
-    part, which keeps a gradient), and is 0 further away. With eta = 0 this is the hard tiling activation.
+    part, which keeps a gradient), and is 0 further away. This unscaled rule can be negative if eta > 1. With eta = 0 this is the hard tiling activation.
     """
 
     def __init__(self, low: float = -20.0, high: float = 20.0, tiles: int = 20, eta: float | None = None):

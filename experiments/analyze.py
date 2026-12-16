@@ -1,7 +1,8 @@
-"""Summarise results/raw/*.json into results/summary.json (for the web page), results/results.md and charts.
+"""Summarise raw JSON runs into summary.json, results.md and charts in the same output folder.
 
 Curves are averaged across seeds, with 95% confidence intervals from Student's t distribution, as in the paper.
 """
+import argparse
 import json
 from collections import defaultdict
 from pathlib import Path
@@ -10,16 +11,34 @@ import numpy as np
 from scipy import stats
 import matplotlib.pyplot as plt
 
+if __package__:
+    from .paired_audit import index_runs
+else:
+    from paired_audit import index_runs
+
 ROOT = Path(__file__).resolve().parents[1]
-RAW, OUT = ROOT / "results" / "raw", ROOT / "results"
+OUT = ROOT / "results"
 ORDER = ["DQN", "DQN-Large", "DQN-FTA (u=0.01, k=20)", "DQN-FTA (u=1, k=20)", "DQN-FTA (u=20, k=20)", "DQN-FTA (u=100, k=20)",
          "DQN-FTA-tanh (u=0.01, k=20)", "DQN-FTA-tanh (u=1, k=20)", "DQN-FTA-tanh (u=20, k=20)", "DQN-FTA-tanh (u=100, k=20)"]
 
 
-def load():
+def load(output=OUT):
     runs = defaultdict(lambda: defaultdict(list))
-    for f in sorted(RAW.glob("*.json")):
-        r = json.loads(f.read_text())
+    raw = output / "raw"
+    rows = [json.loads(f.read_text()) for f in sorted(raw.glob("*.json"))]
+    if not rows:
+        raise ValueError(f"No runs in {raw}. Pass the same --output folder used for training.")
+    grids = {}
+    for (exp, label), seeds in index_runs(rows).items():
+        if not exp.isidentifier():
+            raise ValueError(f"Invalid experiment name {exp!r}.")
+        cfg = next(iter(seeds.values()))[0]
+        if any({**other, "seed": cfg["seed"]} != cfg for other, _ in seeds.values()):
+            raise ValueError(f"Mixed training settings for {exp} / {label}. Use separate output folders.")
+        grid = (cfg["env"], cfg["steps"], cfg["eval_every"], set(seeds))
+        if grids.setdefault(exp, grid) != grid:
+            raise ValueError(f"Inconsistent environments, steps or seeds in {exp}. Check the run folder.")
+    for r in rows:
         runs[r["experiment"]][r["config"]["label"]].append(r)
     return runs
 
@@ -37,22 +56,20 @@ def summarise(rs):
             "total_steps": rs[0]["config"]["steps"]}
 
 
-def main():
-    runs = load()
+def main(output=OUT):
+    runs = load(output)
     summary = {"experiments": {}}
-    lines = ["# Results", "", "Re-run of the experiments in Raj and Shaik (ETTIS 2024) at reduced scale. "
-             "Final return = each seed's mean over the last fifth of training, averaged across seeds, with a 95% t interval.", ""]
-    notes = {
-        "cartpole": ("Return per episode (max 500)", "CartPole (50k steps, 5 seeds): u = 1 is best with or without tanh (about 450 of 500), and tanh narrows the spread across seeds there. At u = 0.01 and u = 100, tanh did not help at this scale."),
-        "lunarlander": ("Return per episode", "LunarLander (100k steps, a fifth of the paper's 500k; 3 seeds): u = 1 is best, with or without tanh, and tanh again gives a tighter interval. Agents are still early in learning, and the intervals overlap widely."),
-    }
+    lines = ["# Results", "", "Each checkpoint records recent training episode returns. "
+             "Final return averages each seed's mean over the last fifth of training. "
+             "Intervals use Student's t distribution across seeds.", ""]
     for exp, agents in runs.items():
         labels = sorted(agents, key=lambda l: ORDER.index(l) if l in ORDER else 99)
         summ = [dict(label=l, **summarise(agents[l])) for l in labels]
-        ylabel, note = notes.get(exp, ("Return", ""))
+        ylabel = "Training return per episode (max 500)" if exp == "cartpole" else "Training return per episode"
+        name = {"cartpole": "CartPole", "lunarlander": "LunarLander"}.get(exp, exp.replace("_", " ").title())
+        note = f"{name} ({summ[0]['total_steps']:,} steps, {summ[0]['seeds']} seeds)"
         summary["experiments"][exp] = {"ylabel": ylabel, "note": note, "agents": summ}
-        steps = summ[0]["total_steps"]
-        lines += [f"## {exp.title()} ({steps // 1000}k steps, {summ[0]['seeds']} seeds)", "", "| Agent | Final return | 95% interval |", "| --- | ---: | ---: |"]
+        lines += [f"## {note}", "", "| Agent | Final return | 95% interval |", "| --- | ---: | ---: |"]
         for a in sorted(summ, key=lambda a: -a["final_mean"]):
             lines.append(f"| {a['label']} | {a['final_mean']:.1f} | ±{a['final_ci']:.1f} |")
         lines.append("")
@@ -61,15 +78,19 @@ def main():
             ls = "-" if ("tanh" in a["label"] or not a["label"].startswith("DQN-FTA")) else "--"
             ax.plot(a["steps"], a["mean"], ls, label=a["label"], lw=1.8)
             ax.fill_between(a["steps"], a["lo"], a["hi"], alpha=0.12)
-        ax.set_xlabel("Training steps"); ax.set_ylabel(ylabel); ax.set_title(f"{exp.title()}: dashed = plain FTA, solid = tanh + FTA or ReLU", loc="left", fontsize=10)
+        ax.set_xlabel("Training steps"); ax.set_ylabel(ylabel); ax.set_title(note, loc="left", fontsize=10)
         ax.legend(fontsize=7, ncol=2, frameon=False); ax.spines[["top", "right"]].set_visible(False)
-        fig.tight_layout(); fig.savefig(OUT / f"{exp}.png", dpi=160); plt.close(fig)
-    summary["intro"] = ("The experiments were re-run from scratch for this page with the code in the repository, at a smaller scale than the paper "
-                        "(fewer training steps and random seeds). Shaded bands are 95% confidence intervals across seeds.")
-    (OUT / "summary.json").write_text(json.dumps(summary))
-    (OUT / "results.md").write_text("\n".join(lines))
+        fig.tight_layout(); fig.savefig(output / f"{exp}.png", dpi=160); plt.close(fig)
+    summary["intro"] = "Curves show recent training returns. Shaded bands show 95% confidence intervals across seeds."
+    (output / "summary.json").write_text(json.dumps(summary, allow_nan=False))
+    (output / "results.md").write_text("\n".join(lines))
     print("\n".join(lines))
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=OUT, help="same results folder used by run.py")
+    try:
+        main(parser.parse_args().output)
+    except ValueError as exc:
+        parser.error(str(exc))

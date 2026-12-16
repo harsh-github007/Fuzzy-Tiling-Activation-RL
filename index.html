@@ -1,161 +1,306 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fuzzy Tiling Activation, Explained</title>
+  <meta name="description" content="Try fuzzy tiling activation, compare the original paper with a 100-seed CartPole study and test the tiling bound in Colab.">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Fuzzy Tiling Activation, Explained">
-  <meta property="og:description" content="An interactive explainer of 'Investigate the Properties of FTA Through Empirical Experimentation' (ETTIS 2024, Springer): what fuzzy tiling activation is, why its tiling bound matters, and how tanh normalisation removes the need to tune it.">
+  <meta property="og:description" content="Move an input through a fuzzy tiling activation and see how the tiling bound affects learning in CartPole and LunarLander.">
   <meta property="og:url" content="https://harsh-github007.github.io/Fuzzy-Tiling-Activation-RL/">
   <meta property="og:image" content="https://harsh-github007.github.io/Fuzzy-Tiling-Activation-RL/assets/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
-  <title>Fuzzy Tiling Activation, Explained</title>
-  <meta name="description" content="An interactive explainer of 'Investigate the Properties of FTA Through Empirical Experimentation' (ETTIS 2024, Springer): what fuzzy tiling activation is, why its tiling bound matters, and how tanh normalisation removes the need to tune it.">
-  <meta name="theme-color" content="#0b0b0c">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+  <meta name="theme-color" content="#0c0d0e">
+  <link rel="preload" href="assets/fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/style.css">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23ff4400'/><rect x='6' y='18' width='4' height='8' fill='white' opacity='.5'/><rect x='12' y='8' width='4' height='18' fill='white'/><rect x='18' y='14' width='4' height='12' fill='white' opacity='.7'/><rect x='24' y='22' width='2' height='4' fill='white' opacity='.4'/></svg>">
+  <script>try { if (localStorage.getItem('fta-theme') === 'light') document.documentElement.dataset.theme = 'light' } catch {}</script>
 </head>
 <body>
+  <a href="#problem" class="skip">Skip to the explanation</a>
   <nav class="nav" aria-label="Sections">
     <div class="wrap">
       <a class="brand" href="#top"><i></i>FTA, explained</a>
-      <div class="links">
-        <a href="#problem">Problem</a><a href="#playground">Playground</a><a href="#bound">Tiling bound</a><a href="#paper">Findings</a><a href="#results">Results</a>
+      <div class="links" id="links">
+        <a href="#problem">Problem</a><a href="#playground">Playground</a><a href="#bound">Tiling bound</a><a href="#paper">Findings</a><a href="#results">Results</a><a href="#colab">Colab</a>
       </div>
-      <a class="cta" href="https://link.springer.com/chapter/10.1007/978-981-97-5703-9_10">Read the paper</a>
+      <div class="actions">
+        <button class="iconbtn" type="button" id="theme" aria-label="Switch to light mode"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0" /><path d="M3 12h1m8 -9v1m8 8h1m-9 8v1m-6.4 -15.4l.7 .7m12.1 -.7l-.7 .7m0 11.4l.7 .7m-12.1 -.7l-.7 .7" /></svg><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454l0 .008" /></svg></button>
+        <a class="paper-link" href="https://link.springer.com/chapter/10.1007/978-981-97-5703-9_10">Read the paper<svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 7l-10 10" /><path d="M8 7l9 0l0 9" /></svg></a>
+        <button class="iconbtn" type="button" aria-controls="links" id="menu" aria-expanded="false" aria-label="Toggle sections"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l16 0" /><path d="M4 12l16 0" /><path d="M4 18l16 0" /></svg><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6l-12 12" /><path d="M6 6l12 12" /></svg></button>
+      </div>
     </div>
   </nav>
 
   <header class="hero" id="top">
     <div class="wrap">
-      <span class="label">[ ETTIS 2024 · Springer LNNS ]</span>
-      <h1>Sparse by design.<br><em>No tuning required.</em></h1>
-      <p class="lede">An interactive walk-through of <i>Investigate the Properties of FTA Through Empirical Experimentation</i> by Harsh Raj and Dilshad Shaik. The finding in one line: <b>put a tanh in front of a fuzzy tiling activation, and you no longer have to hand-tune its tiling bound.</b></p>
-      <div class="hero-links">
-        <a class="btn primary" href="#playground">Try it yourself →</a>
-        <a class="btn" href="paper/preprint.pdf">Preprint (PDF)</a>
-        <a class="btn" href="https://github.com/harsh-github007/Fuzzy-Tiling-Activation-RL">Code on GitHub</a>
+      <div class="hero-copy">
+        <div class="kicker">Reinforcement learning <span>/</span> ETTIS 2024</div>
+        <h1>Fuzzy Tiling<br><em>Activation</em></h1>
+        <p>Move one input through a neural network and see how fuzzy tiles turn it into a sparse vector.</p>
+        <div class="buttons">
+          <a class="btn primary" href="#playground">Try the playground<svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5l0 14" /><path d="M18 13l-6 6" /><path d="M6 13l6 6" /></svg></a>
+          <a class="btn" href="https://github.com/harsh-github007/Fuzzy-Tiling-Activation-RL"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-4.3 1.4 -4.3 -2.5 -6 -3m12 5v-3.5c0 -1 .1 -1.4 -.5 -2c2.8 -.3 5.5 -1.4 5.5 -6a4.6 4.6 0 0 0 -1.3 -3.2a4.2 4.2 0 0 0 -.1 -3.2s-1.1 -.3 -3.5 1.3a12.3 12.3 0 0 0 -6.2 0c-2.4 -1.6 -3.5 -1.3 -3.5 -1.3a4.2 4.2 0 0 0 -.1 3.2a4.6 4.6 0 0 0 -1.3 3.2c0 4.6 2.7 5.7 5.5 6c-.6 .6 -.6 1.2 -.5 2v3.5" /></svg>View code</a>
+        </div>
       </div>
-      <div class="stats" aria-label="The study in numbers">
-        <div class="stat"><b>2</b><span>environments: LunarLander, CartPole</span></div>
-        <div class="stat"><b>0.01–100</b><span>tiling bounds tested</span></div>
-        <div class="stat"><b>3</b><span>normalisers tried: tanh, Batch Norm, Range Norm</span></div>
-        <div class="stat"><b>1</b><span>that worked at every bound: tanh</span></div>
+      <div class="live">
+        <canvas id="heroPlot" width="720" height="470" role="img" aria-label="Fuzzy activation of twelve tiles"></canvas>
+        <div class="hero-slider">
+          <label for="demo">Input <var>z</var></label>
+          <input type="range" id="demo" min="-1" max="1" step="0.01" value="0.28">
+          <output for="demo" id="demoVal">0.28</output>
+        </div>
       </div>
     </div>
   </header>
 
   <main>
-    <section class="block" id="problem">
-      <div class="wrap">
-        <div class="head"><span class="label">[ 01 ] The problem</span>
-          <div><h2>Learning one thing makes a network forget another.</h2></div></div>
-        <div class="prose" style="margin-left:auto;max-width:880px">
-          <p>A neural network learns by adjusting shared weights. When it learns from a stream of experience, as a reinforcement-learning agent does, an update that helps today can quietly damage what it learned yesterday. This is called <b>interference</b>.</p>
-          <p>Interference is worst when every input lights up most of the neurons (a <i>dense</i> representation). If each input used only a few (a <i>sparse</i> one), learning about one input would mostly leave the others alone.</p>
-          <p><b>Fuzzy tiling activation (FTA)</b>, from Pan, White and White, makes a layer sparse by design. The catch, which this paper tackles, is that it only works if one number, the <b>tiling bound</b>, is set right.</p>
+    <section id="problem" class="block">
+      <div class="wrap split">
+        <div>
+          <div class="tag">The problem</div>
+          <h2>Why sparsity matters</h2>
+          <p>When an agent learns from a new experience, it updates weights that earlier experiences may also use. An update that helps in one situation can hurt in another. Researchers call this <strong>interference</strong>.</p>
+          <p>Fuzzy tiling activation (FTA) gives each input a small set of active features. Distant inputs can use different features, reducing overlap in the weights they update.</p>
+          <a class="inline" href="https://arxiv.org/abs/1911.08068">Original FTA paper by Pan, Banman and White<svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 7l-10 10" /><path d="M8 7l9 0l0 9" /></svg></a>
         </div>
+        <figure class="overlap">
+          <div id="overlap"></div>
+          <figcaption>In this example, inputs A and B share fewer active features in the sparse layer. Each square represents one feature.</figcaption>
+        </figure>
       </div>
     </section>
 
     <section class="block" id="playground">
       <div class="wrap">
-        <div class="head"><span class="label">[ 02 ] Playground</span>
-          <div><h2>How FTA works. Move the sliders.</h2>
-            <p class="intro">ReLU turns a number into another number. FTA turns a number <b>z</b> into a vector of <b>k</b> tiles. It splits the range −u to u into k tiles and lights up the one z falls in. Neighbouring tiles light up partly, fading over a distance <b>η</b> (the "fuzzy" part), so the network can keep learning through them.</p></div></div>
-        <div class="panel">
-          <div class="inputs">
-            <label>Input <span class="sym">z</span> = <span class="val" id="zVal"></span><input id="z" type="range" min="-3" max="3" step="0.01" value="0.37"></label>
-            <label>Tiling bound <span class="sym">u</span> = <span class="val" id="uVal"></span><input id="u" type="range" min="0" max="6" step="1" value="2"></label>
-            <label>Tiles <span class="sym">k</span> = <span class="val" id="kVal"></span><input id="k" type="range" min="4" max="24" step="1" value="8"></label>
-            <label>Fuzziness <span class="sym">η</span> = <span class="val" id="eVal"></span><input id="e" type="range" min="0" max="1" step="0.05" value="1"></label>
+        <div class="tag">Playground</div>
+        <h2>From one input to a vector</h2>
+        <p class="intro">FTA divides the range from −<var>u</var> to <var>u</var> into <var>k</var> tiles. A tile containing the input returns 1. Nearby tiles can respond too. Try moving <var>z</var> across a boundary.</p>
+        <div class="panel interactive">
+          <div class="settings">
+            <div class="row"><h3>Parameters</h3><button class="textbtn" id="reset"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4" /><path d="M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4" /></svg>Reset</button></div>
+            <label class="control">Input <var>z</var><output id="zVal" for="z"></output><input id="z" type="range" min="-3" max="3" step="0.01" value="0.28"></label>
+            <label class="control">Tiling bound <var>u</var><output id="uVal" for="u"></output><input id="u" type="range" min="0" max="7" step="1" value="3"></label>
+            <label class="control">Tiles <var>k</var><output id="kVal" for="k"></output><input id="k" type="range" min="4" max="24" value="12"></label>
+            <label class="control">Fuzziness <var>η / δ</var><output id="eVal" for="e"></output><input id="e" type="range" min="0" max="1" step="0.05" value="1"></label>
+            <label class="switch"><input type="checkbox" id="tanh1">Apply tanh first</label>
           </div>
-          <label class="toggle"><input type="checkbox" id="tanh1"> Pass z through tanh first (the paper's fix)</label>
-          <svg class="viz" id="ftaViz" viewBox="0 0 900 240" role="img" aria-label="Tiles of the fuzzy tiling activation and their outputs"></svg>
-          <p class="result" id="ftaNote"></p>
+          <div class="readout">
+            <div class="row"><h3>Tile outputs</h3><span id="actives" class="mono"></span></div>
+            <svg id="ftaViz" class="viz" role="img" aria-label="Input position and output vector"></svg>
+            <div id="ftaNote" role="status"></div>
+          </div>
         </div>
+        <details><summary>How does the fuzzy edge work?</summary>
+          <p>Each tile has width δ = 2<var>u</var> / <var>k</var>. The fuzziness slider sets η as a fraction of δ. Let <var>d</var> be the distance to the nearest point in a tile, or zero inside it.</p>
+          <p>In this implementation, the tile returns 1 − <var>d</var> if <var>d</var> ≤ η and zero otherwise. The slope on the fuzzy edge gives learning a gradient. If η is greater than 1, outputs can be negative. With η = 0, tiles have hard edges and share their endpoints.</p>
+          <p class="mono" id="formula"></p>
+        </details>
       </div>
     </section>
 
     <section class="block" id="bound">
-      <div class="wrap">
-        <div class="head"><span class="label">[ 03 ] The catch</span>
-          <div><h2>Set the bound wrong and the tiles go to waste.</h2>
-            <p class="intro">In a real network, FTA's inputs come from the layer before it, and nobody knows their range in advance. Here a layer produces 64 values with a spread you choose. Pick a bound for plain FTA and count how many of its 20 tiles get used. The right-hand card always uses <b>tanh with u = 1</b>.</p></div></div>
-        <div class="panel">
-          <div class="inputs">
-            <label>Spread of the layer's outputs = <span class="val" id="sVal"></span><input id="s" type="range" min="-2" max="2" step="0.1" value="0"></label>
-            <label>Plain FTA tiling bound <span class="sym">u</span> = <span class="val" id="bVal"></span><select id="b"><option>0.01</option><option>0.1</option><option selected>1</option><option>10</option><option>20</option><option>100</option></select></label>
-          </div>
-          <div class="pair">
-            <div class="card"><span class="cap">Plain FTA · tiles used</span><div class="big" id="usedPlain"></div><svg class="viz" id="stripPlain" viewBox="0 0 400 40" aria-label="Tiles used without tanh"></svg></div>
-            <div class="card good"><span class="cap"><span class="sym">tanh</span> → FTA (<span class="sym">u</span> = 1) · tiles used</span><div class="big" id="usedTanh"></div><svg class="viz" id="stripTanh" viewBox="0 0 400 40" aria-label="Tiles used with tanh"></svg></div>
-          </div>
-          <p class="result" id="boundNote"></p>
+      <div class="wrap split">
+        <div>
+          <div class="tag">Tiling bound</div>
+          <h2>Which tiles get used?</h2>
+          <p>With a wide bound, inputs crowd into the middle. With a narrow one, some inputs miss every tile, even its fuzzy edge.</p>
+          <p>Change the spread of 64 fixed samples from a normal distribution. Compare plain FTA with <strong>tanh</strong>, which squeezes the same values into [−1, 1].</p>
+          <p>The second row starts with <var>u</var> = 1. Match the bounds to isolate the effect of tanh. The third row scales tanh by <var>u</var> so its output fits the chosen range.</p>
+        </div>
+        <div class="panel bound-panel">
+          <label class="control">Input spread <var>σ</var><output id="sVal" for="s"></output><input id="s" type="range" min="-2" max="2" step="0.1" value="0"></label>
+          <div class="row"><label for="b">Plain FTA bound <var>u</var></label><select id="b"><option>0.01</option><option>0.1</option><option>1</option><option>10</option><option selected>20</option><option>100</option></select></div>
+          <label class="switch"><input id="match" type="checkbox">Use the same bound for tanh</label>
+          <div class="strips" id="strips"></div>
+          <p class="note" id="boundNote" role="status"></p>
         </div>
       </div>
     </section>
 
     <section class="block" id="paper">
       <div class="wrap">
-        <div class="head"><span class="label">[ 04 ] Findings</span>
-          <div><h2>What the paper did.</h2></div></div>
-        <div class="grid3">
-          <div class="card3"><span class="num">01</span><h3>Reproduced the original result</h3><p>A deep Q-network (DQN) learns to land a rocket in LunarLander. With FTA in its last hidden layer and u = 20, it matched the pattern the original FTA paper reported.</p></div>
-          <div class="card3"><span class="num">02</span><h3>Showed FTA is fragile</h3><p>Sweeping u from 0.1 to 100, FTA did best near u = 1 and badly when u was far off. The best u also differed between LunarLander and CartPole, so it has to be searched for each task.</p></div>
-          <div class="card3 hi"><span class="num">03</span><h3>Found a fix: tanh</h3><p>Of tanh, Batch Norm and Range Norm in front of FTA, only tanh worked at every bound tested in LunarLander. It also fixed CartPole's bad bounds, and its results were the most consistent across random seeds.</p></div>
+        <div class="tag">Findings</div>
+        <h2>What the paper found</h2>
+        <p class="intro">Harsh Raj and Dilshad Shaik tested a deep Q-network (DQN) on LunarLander and CartPole. The best plain FTA bound differed by task. On CartPole, the paper reported that the learning curves for three bounds were closer together with tanh.</p>
+        <div class="article">
+          <div>
+            <div id="figChips" role="group" aria-label="Paper figure"></div>
+            <a class="inline" href="paper/preprint.pdf"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v4a1 1 0 0 0 1 1h4" /><path d="M5 12v-7a2 2 0 0 1 2 -2h7l5 5v4" /><path d="M5 18h1.5a1.5 1.5 0 0 0 0 -3h-1.5v6" /><path d="M17 18h2" /><path d="M20 15h-3v6" /><path d="M11 15v6h1a2 2 0 0 0 2 -2v-2a2 2 0 0 0 -2 -2h-1" /></svg>Read the preprint (PDF)</a>
+          </div>
+          <figure>
+            <a class="figwrap" id="figLink" href="paper/figures/normalizing.png" target="_blank" rel="noopener" aria-label="Open full-size figure in a new tab"><img id="figImg" alt="Normalisation comparison on LunarLander" src="paper/figures/normalizing.png" loading="lazy"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4l4 0l0 4" /><path d="M14 10l6 -6" /><path d="M8 20l-4 0l0 -4" /><path d="M4 20l6 -6" /><path d="M16 20l4 0l0 -4" /><path d="M14 14l6 6" /><path d="M8 4l-4 0l0 4" /><path d="M4 4l6 6" /></svg></a>
+            <figcaption id="figNote" aria-live="polite"></figcaption>
+          </figure>
         </div>
       </div>
     </section>
 
     <section class="block" id="results">
-      <div class="wrap">
-        <div class="head"><span class="label">[ 05 ] Results</span>
-          <div><h2>The evidence, figure by figure.</h2>
-            <p class="intro">The paper's six figures. LunarLander runs last 500,000 steps and are averaged over 10 runs; shaded bands are 95% confidence intervals.</p></div></div>
-        <div class="panel">
-          <div class="chips" role="group" aria-label="Figure" id="figChips"></div>
-          <div class="figwrap"><img id="figImg" alt=""></div>
-          <p class="result" id="figNote"></p>
-        </div>
-        <div class="panel" id="rerun">
-          <h3 id="resHead" style="margin:0 0 6px;font-size:22px;letter-spacing:-0.02em">Re-run from scratch</h3>
-          <p class="muted small" id="resIntro" style="margin:0 0 18px"></p>
-          <div class="chips" role="group" aria-label="Experiment" id="expChips">
-            <button class="chip" data-exp="cartpole" aria-pressed="true">CartPole</button>
-            <button class="chip" data-exp="lunarlander" aria-pressed="false">LunarLander</button>
+      <div class="wrap split">
+        <div>
+          <div class="tag">CartPole · 100 paired seeds</div>
+          <h2>Does tanh make the bound matter less?</h2>
+          <p>For each seed, we measured the gap between the best and worst scores across three bounds. The average gap fell from 205.22 points with plain FTA to 169.90 with tanh.</p>
+          <p>That’s a <strong>35.31-point reduction</strong>. The 95% interval runs from −9.94 to +80.56 points. It includes zero, so we can’t tell for sure whether ordinary tanh reduces sensitivity.</p>
+          <p>We also tried scaling tanh to fit the tiles. At the narrowest bound, scaled tanh scored <strong>473.20 out of 500</strong>, beating plain FTA by 168.01 points. At the widest bound, plain FTA led. These comparisons are exploratory.</p>
+          <div class="buttons">
+            <a class="btn primary" href="results/cartpole_100/FTA-Bounds-tpu-100of100-complete.zip" download>Get results (ZIP)</a>
+            <a class="btn" href="notebooks/FTA-Bounds-Study.ipynb" download>Get TPU notebook</a>
           </div>
-          <div class="chips" role="group" aria-label="Agents" id="viewChips"></div>
-          <div class="chart"><canvas id="resChart" aria-label="Learning curves"></canvas></div>
-          <p class="result" id="resNote"></p>
+        </div>
+        <div class="panel bound-panel" id="studyPanel">
+          <div class="chips" role="group" aria-label="CartPole study measure">
+            <button aria-pressed="true" aria-controls="testScores">Test scores</button>
+            <button aria-pressed="false" aria-controls="tileMisses">Missed tiles</button>
+          </div>
+          <div id="testScores">
+            <table>
+              <caption>Mean score after 300,000 steps · higher is better</caption>
+              <thead><tr><th scope="col">Bound</th><th scope="col">Plain FTA</th><th scope="col">tanh</th><th scope="col">Scaled tanh</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">0.01</th><td>305.19</td><td>358.03</td><td><strong>473.20</strong></td></tr>
+                <tr><th scope="row">1</th><td>471.88</td><td><strong>484.35</strong></td><td><strong>484.35</strong></td></tr>
+                <tr><th scope="row">100</th><td><strong>490.94</strong></td><td>446.93</td><td>457.78</td></tr>
+              </tbody>
+            </table>
+            <p class="note">Each score averages 100 policies tested on 25 fresh episodes each, with exploration off. At a bound of 1, the two tanh formulas are identical and share one policy per seed.</p>
+          </div>
+          <div id="tileMisses" hidden>
+            <table>
+              <caption>Share of inputs that activated no tile</caption>
+              <thead><tr><th scope="col">Bound</th><th scope="col">Plain FTA</th><th scope="col">tanh</th><th scope="col">Scaled tanh</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">0.01</th><td>75.5%</td><td>75.7%</td><td><strong>0.0%</strong></td></tr>
+                <tr><th scope="row">1</th><td>3.7%</td><td>0.0%</td><td>0.0%</td></tr>
+                <tr><th scope="row">100</th><td>0.0%</td><td>0.0%</td><td>0.0%</td></tr>
+              </tbody>
+            </table>
+            <p class="note">We showed all 800 policies the same 512 observations. At a bound of 0.01, scaling kept every input within the tiling range. A lower miss rate alone doesn’t guarantee a higher score.</p>
+          </div>
+          <a class="inline" href="results/cartpole_100/paired_results.png" target="_blank" rel="noopener">View scores and paired intervals ↗</a>
         </div>
       </div>
     </section>
-
-    <section class="block">
+    <section class="block" id="archive">
       <div class="wrap">
-        <div class="head"><span class="label">[ 06 ] Why it matters</span><div></div></div>
-        <p class="quote">Every hyperparameter is a search someone has to pay for. tanh squeezes FTA's inputs into −1 to 1, so <em>u = 1 always fits</em>, and a sparse activation works out of the box.</p>
-        <p class="muted" style="max-width:760px">Limits: two environments, one algorithm (DQN) and 10 runs per agent. Whether tanh-normalised FTA holds up across more tasks is open.</p>
-        <div class="hero-links">
-          <a class="btn primary" href="https://link.springer.com/chapter/10.1007/978-981-97-5703-9_10">Read the paper on Springer</a>
-          <a class="btn" href="https://github.com/harsh-github007/Fuzzy-Tiling-Activation-RL">Run the code</a>
+        <div class="tag">Archived training runs</div>
+        <h2>Did tanh help in shorter runs?</h2>
+        <p class="intro">In the 57 archived runs, <strong>both methods scored highest at <var>u</var> = 1</strong> on both tasks. The shorter runs did not reproduce the paper’s gains at extreme bounds. All six paired 95% intervals include zero.</p>
+        <a class="inline study-link" href="#expanded">Jump to the 30-seed CartPole study ↓</a>
+        <div id="rerun" class="panel results-panel">
+          <div class="row results-head">
+            <div class="chips" role="group" aria-label="Environment" id="expChips">
+              <button data-exp="cartpole" aria-pressed="true">CartPole</button>
+              <button data-exp="lunarlander" aria-pressed="false">LunarLander</button>
+            </div>
+            <span id="sample" class="mono"></span>
+          </div>
+          <div class="row results-actions">
+            <div class="chips" role="group" aria-label="Comparison" id="viewChips"></div>
+            <label class="switch"><input type="checkbox" id="bands" checked>95% intervals</label>
+          </div>
+          <div class="chart"><canvas id="resChart" role="img" aria-label="Learning curves. The table below lists final returns."></canvas></div>
+          <div id="resNote" role="status"></div>
+          <table><caption>Mean training return over the last four checkpoints</caption>
+            <thead><tr><th scope="col">Agent</th><th scope="col">Final return</th><th scope="col">95% interval</th></tr></thead>
+            <tbody id="tableBody"></tbody>
+          </table>
+          <p class="note">Each checkpoint averages up to 10 recent training episodes with exploratory actions. Lines show seed means. Bands show pointwise 95% t intervals. The table uses a separate interval across seed averages.</p>
+          <a href="results/summary.json" download class="inline"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2" /><path d="M7 11l5 5l5 -5" /><path d="M12 4l0 12" /></svg>Download chart data</a>
         </div>
+        <details>
+          <summary>What does the paired comparison measure?</summary>
+          <p>For each seed, subtract plain FTA’s average return over the final four checkpoints from the tanh average at the same bound. A positive difference favours tanh. The 95% t interval describes uncertainty across those seed differences.</p>
+          <p>Only five seeds were available for CartPole and three for LunarLander. Matching seed numbers does not ensure identical trajectories. An interval spanning zero leaves the direction uncertain, and does not establish equivalence.</p>
+        </details>
+      </div>
+    </section>
+    <section class="block" id="pilot">
+      <div class="wrap split">
+        <div>
+          <div class="tag">CartPole pilot · 25 runs</div>
+          <h2>What if the input always fits?</h2>
+          <p>A separate test scaled each input to <strong>u × tanh(z)</strong>. At <var>u</var> = 0.01, the share of inputs with all-zero tile vectors fell from 54.4% to 0%.</p>
+          <p>That change did not translate into a clear return gain. Scaled tanh averaged 54.5 points below plain FTA, with a paired 95% interval from −230.2 to +121.1. Different policies also visited different states.</p>
+          <a class="inline" href="results/early_cartpole/paired_seeds.csv" download>Download the five paired seed results (CSV)</a>
+        </div>
+        <div class="pilot-table">
+          <table>
+            <caption>Greedy policy scores on held-out episodes</caption>
+            <thead><tr><th scope="col">Method</th><th scope="col">Bound</th><th scope="col">Score</th><th scope="col">All-zero</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Plain FTA</th><td>1</td><td>255.38</td><td>6.9%</td></tr>
+              <tr><th scope="row">tanh</th><td>1</td><td>243.68</td><td>0.0%</td></tr>
+              <tr><th scope="row">Plain FTA</th><td>0.01</td><td>251.40</td><td>54.4%</td></tr>
+              <tr><th scope="row">tanh</th><td>0.01</td><td>238.36</td><td>50.9%</td></tr>
+              <tr><th scope="row">Scaled tanh</th><td>0.01</td><td>196.88</td><td>0.0%</td></tr>
+            </tbody>
+          </table>
+          <p class="note">Each score averages five training seeds. Each seed contributes five greedy episodes at 18,000 steps and five at 20,000. The all-zero rate uses the final evaluation only. At <var>u</var> = 1, both tanh variants are identical.</p>
+        </div>
+      </div>
+    </section>
+    <section class="block" id="expanded">
+      <div class="wrap split">
+        <div>
+          <div class="tag">CartPole · 30 seeds · 150 runs</div>
+          <h2>Scaling helped early in training</h2>
+          <p>At 2,500 steps and <var>u</var> = 0.01, scaled tanh beat plain FTA on <strong>all 30 seeds</strong>. The mean gain was 230.85 points, with a paired 95% interval from +190.16 to +271.54. Ordinary tanh averaged 0.89 points below plain FTA.</p>
+          <p>The reference bound matters. Compared with plain FTA at <var>u</var> = 1, scaled tanh at 0.01 gained 17.19 points on average. That interval spans −26.02 to +60.41.</p>
+          <p>The five-seed pilot used 20,000 steps per run. The extended notebook retrains these 30 seeds for 50,000 steps. The <a href="#results" class="study-nb">100-seed study</a> uses a separate training protocol.</p>
+          <a href="results/cartpole_30/cartpole_30.png" class="inline" target="_blank" rel="noopener">View all 30 seeds and confidence intervals</a>
+          <a href="results/cartpole_30/paired_seeds.csv" class="inline" download="cartpole_30_seeds.csv">Download paired results (CSV)</a>
+        </div>
+        <div class="panel bound-panel">
+          <label class="control">Training seed <var>200–229</var><output id="seedVal" for="seed"></output>
+            <input type="range" id="seed" min="200" max="229" step="1" value="200">
+          </label>
+          <table>
+            <caption>Greedy return at 2,500 steps</caption>
+            <thead><tr><th scope="col">Method</th><th scope="col">Bound</th><th scope="col" id="seedHead">Seed 200</th><th scope="col">Mean</th></tr></thead>
+            <tbody id="seedBody">
+              <tr><th scope="row">Plain FTA</th><td>1</td><td></td><td>237.2</td></tr>
+              <tr><th scope="row">tanh</th><td>1</td><td></td><td>242.0</td></tr>
+              <tr><th scope="row">Plain FTA</th><td>0.01</td><td></td><td>23.5</td></tr>
+              <tr><th scope="row">tanh</th><td>0.01</td><td></td><td>22.6</td></tr>
+              <tr><th scope="row">Scaled tanh</th><td>0.01</td><td></td><td>254.4</td></tr>
+            </tbody>
+          </table>
+          <p class="note" id="seedNote" role="status"></p>
+          <p class="note">Move the slider to inspect one seed. Each score averages five held-out episodes. The last column averages all 30 seeds.</p>
+          <script id="seedData" type="application/json">[[267.4,240.6,9.4,9.4,241.8],[314.8,286.8,24.6,10.8,381.8],[275.6,407.6,23.8,74.0,487.6],[181.0,186.8,15.2,12.2,246.8],[207.0,193.8,14.6,14.8,177.4],[128.4,157.0,52.8,50.6,150.2],[275.2,315.6,21.6,15.6,246.0],[166.8,187.0,83.8,19.4,214.6],[163.4,167.0,9.6,9.0,183.8],[146.6,136.0,15.2,62.8,154.6],[244.2,293.4,18.4,9.2,384.4],[234.4,350.2,18.0,21.2,307.0],[251.8,226.0,43.6,43.4,134.6],[326.4,330.8,13.4,17.8,418.8],[277.0,290.6,19.4,13.0,274.4],[341.6,416.0,9.4,9.8,283.6],[249.0,216.6,42.0,42.0,251.4],[202.0,264.6,26.2,15.0,227.6],[199.8,140.8,9.4,9.4,171.8],[202.6,200.2,11.0,10.6,162.4],[224.4,183.6,12.4,11.8,232.0],[232.4,241.0,12.0,10.2,217.6],[194.2,301.8,50.6,42.8,439.0],[262.0,201.2,10.0,10.0,299.0],[225.6,327.8,14.8,15.6,225.4],[193.4,243.2,9.8,9.6,192.2],[134.2,122.8,14.6,19.0,164.4],[500.0,73.4,52.8,51.0,66.8],[178.2,107.4,14.2,11.8,194.2],[316.0,451.4,33.2,27.2,500.0]]</script>
+        </div>
+      </div>
+    </section>
+    <section class="block" id="colab">
+      <div class="wrap split">
+        <div><div class="tag">Next experiment</div>
+          <h2>Test a policy in Colab</h2>
+          <p>Train on CartPole, then turn off exploration and score each policy on separate episodes. The paired notebook also tracks how often an input misses every tile.</p>
+          <div class="buttons"><a class="btn primary" href="notebooks/paired_eval.ipynb" download><svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2" /><path d="M7 11l5 5l5 -5" /><path d="M12 4l0 12" /></svg>Get starter notebook</a><a class="btn" href="https://colab.research.google.com/" id="colabLink">Open Colab<svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 7l-10 10" /><path d="M8 7l9 0l0 9" /></svg></a></div>
+        </div>
+        <ol class="instructions">
+          <li>In Colab, choose <strong>File → Upload notebook</strong> and select <code>paired_eval.ipynb</code>.</li>
+          <li>Run all cells with the default smoke test on a CPU. This short run checks the setup.</li>
+          <li>For the larger study, use the <a class="study-nb" href="notebooks/extended_cartpole.ipynb" download>30-seed notebook</a>. Choose <code>expanded_short</code> to repeat 2,500 steps or <code>extended</code> to test 50,000. The latter can take hours. Optional Drive storage lets you resume in batches.</li>
+          <li>To repeat the <a class="study-nb" href="#results">100-seed study</a>, use its TPU notebook with a v5e-1 runtime. Save the results ZIP before closing Colab.</li>
+          <li>For LunarLander, the <a class="study-nb" href="notebooks/LunarLander-CPU.ipynb" download>CPU notebook</a> starts with a timing check. One short run per setting tells you how fast training is on your runtime.</li>
+        </ol>
       </div>
     </section>
   </main>
-
-  <footer class="wrap foot">
-    <span>Harsh Raj and Dilshad Shaik · ETTIS 2024. Explainer and re-run by Harsh Raj.</span>
-    <a href="https://github.com/harsh-github007">github.com/harsh-github007</a>
+  <footer>
+    <div class="wrap">
+      <p><a href="https://link.springer.com/chapter/10.1007/978-981-97-5703-9_10">Investigate the Properties of FTA Through Empirical Experimentation</a><br>Harsh Raj and Dilshad Shaik · ETTIS 2024 · Springer LNNS 1073</p>
+      <a class="inline" href="https://github.com/harsh-github007/Fuzzy-Tiling-Activation-RL">Explainer and re-run by Harsh Raj<svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 7l-10 10" /><path d="M8 7l9 0l0 9" /></svg></a>
+    </div>
   </footer>
-
-  <script src="assets/vendor/chart.umd.js"></script>
+  <noscript>Enable JavaScript for the interactive plots. <a href="results/results.md">Read the saved results</a>.</noscript>
+  <script defer src="assets/vendor/chart.umd.js"></script>
   <script type="module" src="assets/app.js"></script>
 </body>
 </html>

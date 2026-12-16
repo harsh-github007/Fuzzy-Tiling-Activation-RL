@@ -1,8 +1,8 @@
-"""Every experiment in Raj and Shaik (ETTIS 2024), as run configurations.
+"""Reconstructed experiments from Raj and Shaik (ETTIS 2024).
 
-PAPER lists the full-scale settings described in the paper (500k steps; 10 runs, or 50 for the
-distribution study). QUICK is a reduced version that fits on a laptop CPU in about an hour; its results are
-the ones published in results/.
+PAPER uses 500k steps per run, even for CartPole where the figure ends at 300k.
+The bound sweep follows the caption where some labels differ in the plot.
+QUICK describes the 57 archived runs in results/raw/.
 """
 from fta import DQNConfig
 

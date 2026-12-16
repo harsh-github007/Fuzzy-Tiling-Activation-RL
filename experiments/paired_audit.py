@@ -123,7 +123,14 @@ def audit():
 
 
 if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--json", type=Path, help="write the website's paired comparisons")
+    args = parser.parse_args()
+    rows = audit()
+    if args.json:
+        args.json.write_text(json.dumps(rows, indent=2, allow_nan=False) + "\n")
     print("Environment     u       n  tanh - plain    95% half-width    flip p      leave-one-out range")
-    for row in audit():
+    for row in rows:
         print("{environment:<13} {u:>6g} {seeds:>3} {effect:+12.3f} {half_width:17.2f}"
               " {p:9.4f}     [{loo_min:+.3f}, {loo_max:+.3f}]".format(**row))

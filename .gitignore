@@ -2,3 +2,7 @@ __pycache__/
 .DS_Store
 node_modules/
 .pytest_cache/
+
+/runs/
+/results/paper/
+/fta_paired_results/

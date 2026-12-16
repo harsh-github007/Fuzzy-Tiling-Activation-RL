@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import random
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, asdict, field
 
 import gymnasium as gym
@@ -24,7 +25,7 @@ from .layers import FTA, RangeNorm
 class DQNConfig:
     env: str = "LunarLander-v3"
     net: str = "fta"                 # relu | large | fta
-    norm: str = "none"               # none | tanh | batchnorm | rangenorm (before FTA)
+    norm: str = "none"               # none | tanh | scaled_tanh | batchnorm | rangenorm
     bound: float = 20.0              # FTA tiling bound u, with l = -u
     tiles: int = 20                  # k
     eta: float | None = None         # defaults to delta = 2u / k
@@ -44,6 +45,17 @@ class DQNConfig:
     label: str = field(default="", compare=False)
 
 
+class _ScaledTanh(nn.Module):
+    """Experimental control. Scale tanh to the tile domain without changing FTA's indicator."""
+
+    def __init__(self, bound: float):
+        super().__init__()
+        self.bound = bound
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.bound * torch.tanh(x)
+
+
 def build_network(cfg: DQNConfig, obs_dim: int, n_actions: int) -> nn.Module:
     h = cfg.hidden
     layers: list[nn.Module] = [nn.Linear(obs_dim, h), nn.ReLU()]
@@ -53,7 +65,10 @@ def build_network(cfg: DQNConfig, obs_dim: int, n_actions: int) -> nn.Module:
         layers += [nn.Linear(h, h * cfg.tiles), nn.ReLU(), nn.Linear(h * cfg.tiles, n_actions)]
     elif cfg.net == "fta":
         layers.append(nn.Linear(h, h))
-        layers += {"none": [], "tanh": [nn.Tanh()], "batchnorm": [nn.BatchNorm1d(h)], "rangenorm": [RangeNorm()]}[cfg.norm]
+        layers += {
+            "none": [], "tanh": [nn.Tanh()], "scaled_tanh": [_ScaledTanh(cfg.bound)],
+            "batchnorm": [nn.BatchNorm1d(h)], "rangenorm": [RangeNorm()],
+        }[cfg.norm]
         layers += [FTA(-cfg.bound, cfg.bound, cfg.tiles, cfg.eta), nn.Linear(h * cfg.tiles, n_actions)]
     else:
         raise ValueError(f"unknown net {cfg.net!r}")
@@ -76,12 +91,20 @@ class Replay:
                 torch.from_numpy(self.s2[j]), torch.from_numpy(self.d[j]))
 
 
-def train(cfg: DQNConfig) -> dict:
-    """Train one agent; returns the config and the learning curve (mean return of recent episodes by step)."""
+def train(cfg: DQNConfig, *, on_checkpoint: Callable[[int, nn.Module], None] | None = None) -> dict:
+    """Train one agent and record recent training returns.
+
+    An optional observer receives the current step and live network after each
+    checkpoint. It must leave the network and training random streams unchanged.
+    """
     torch.manual_seed(cfg.seed); np.random.seed(cfg.seed); random.seed(cfg.seed)
     torch.set_num_threads(1)
     rng = np.random.default_rng(cfg.seed)
-    env = gym.make(cfg.env)
+    with gym.make(cfg.env) as env:
+        return _train(cfg, env, rng, on_checkpoint)
+
+
+def _train(cfg, env, rng, on_checkpoint):
     obs_dim, n_actions = env.observation_space.shape[0], env.action_space.n
     q = build_network(cfg, obs_dim, n_actions)
     target = build_network(cfg, obs_dim, n_actions) if cfg.target_network else q
@@ -124,5 +147,6 @@ def train(cfg: DQNConfig) -> dict:
         if t % cfg.eval_every == 0:
             recent = returns[-cfg.eval_window:]
             curve.append((t, float(np.mean(recent)) if recent else float("nan")))
-    env.close()
+            if on_checkpoint is not None:
+                on_checkpoint(t, q)
     return {"config": asdict(cfg), "curve": curve, "episodes": len(returns), "seconds": round(time.time() - t0, 1)}

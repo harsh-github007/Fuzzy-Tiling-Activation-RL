@@ -13,6 +13,15 @@ spec.loader.exec_module(audit)
 class TestPairedAudit(unittest.TestCase):
     def test_archived_experiment(self):
         rows = audit.audit()
+        archived = json.loads((audit.RESULTS / "paired.json").read_text())
+        self.assertEqual(len(archived), len(rows))
+        for saved, actual in zip(archived, rows):
+            self.assertEqual(saved.keys(), actual.keys())
+            for key, value in actual.items():
+                if isinstance(value, float):
+                    self.assertAlmostEqual(saved[key], value)
+                else:
+                    self.assertEqual(saved[key], value)
         self.assertEqual(len(rows), 6)
         self.assertEqual({(r["environment"], r["u"]) for r in rows},
                          {(e, b) for e in ("cartpole", "lunarlander") for b in (.01, 1, 100)})
